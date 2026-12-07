@@ -31,6 +31,8 @@ import type {
   PanelDescriptor,
   PanelHook,
   PanelRenderArgs,
+  PanelSceneControl,
+  PanelSceneEventResult,
   Ref,
 } from "@ham2k/extension-sdk"
 
@@ -283,37 +285,58 @@ function panelColor(config: Record<string, JSONValue> | undefined, key: string, 
   return typeof v === "string" && /^#[0-9A-Fa-f]{6}$/.test(v) ? v : fallback
 }
 
-/// The mult check as one SVG document, drawn by the app as a vector image:
-/// no web view (the html kind failed to load on the operator's Android
-/// WebView) and no scene machinery (slower than a static page). The layout
-/// is the approved mock: worked sections light green, unworked light
+/// Font sizes from the same settings form, in points: one for the
+/// multiplier tiles, one for the log rows, one for everything else.
+/// Out-of-range values fall back to the defaults.
+const FONT_DEFAULTS = { tile: 18, log: 14, base: 14, score: 14 }
+function panelFont(config: Record<string, JSONValue> | undefined, key: string, fallback: number): number {
+  const v = Number(config?.[key])
+  return Number.isFinite(v) && v >= 8 && v <= 32 ? v : fallback
+}
+
+/// The mult check as a scene holding one generated SVG layer, plus a
+/// transparent button over each multiplier tile: a static SVG cannot take
+/// taps, and the html kind failed to load on the operator's Android
+/// WebView, so the scene is what makes the tiles tappable. The layout is
+/// the approved mock: worked sections light green, unworked light
 /// orange, page background an even paler orange.
-function multSvg(qsosCount: number, points: number, mults: Set<string>, rows: FoldRow[], colors = COLOR_DEFAULTS): PanelContent {
+function multSvg(
+  qsosCount: number,
+  points: number,
+  mults: Set<string>,
+  rows: FoldRow[],
+  colors = COLOR_DEFAULTS,
+  fonts = FONT_DEFAULTS,
+  filter = "",
+): PanelContent {
   const total = points * mults.size
-  const recent = rows.slice(-8).reverse()
+  const displayRows = filter ? rows.filter((r) => r.section === filter) : rows
+  const recent = displayRows.slice(-8).reverse()
   const gridTop = 122
   const gridRows = Math.ceil(SECTIONS.length / 6)
   const listTop = gridTop + gridRows * 48 + 26
-  const height = listTop + 24 + Math.max(recent.length, 1) * 26 + 12
+  const rowPitch = fonts.log + 12
+  const height = listTop + fonts.base + 8 + Math.max(recent.length, 1) * rowPitch + 12
   const statusColor = (status: string) => (status === "新マルチ" ? "#2E7D32" : status === "マルチ済" ? "#5F7263" : status === "重複" ? "#8A8A8A" : "#C62828")
 
   const cells = SECTIONS.map((s, i) => {
     const x = 12 + (i % 6) * 104
     const y = gridTop + Math.floor(i / 6) * 48
     const fill = mults.has(s) ? colors.worked : colors.unworked
-    return `<rect x="${x}" y="${y}" width="96" height="42" rx="8" fill="${fill}"/><text x="${x + 48}" y="${y + 28}" text-anchor="middle" font-size="18" font-weight="700" fill="#263238">${s}</text>`
+    const stroke = filter === s ? ` stroke="#C62828" stroke-width="3"` : ""
+    return `<rect x="${x}" y="${y}" width="96" height="42" rx="8" fill="${fill}"${stroke}/><text x="${x + 48}" y="${y + 21 + fonts.tile * 0.38}" text-anchor="middle" font-size="${fonts.tile}" font-weight="700" fill="#263238">${s}</text>`
   }).join("")
 
   const listRows = recent
     .map((r, i) => {
-      const y = listTop + 24 + i * 26
+      const y = listTop + fonts.base + 8 + i * rowPitch
       return (
-        `<text x="12" y="${y}" font-size="13" fill="#8D6E63">${r.at > 0 ? jstTime(r.at) : "--:--"}</text>` +
-        `<text x="66" y="${y}" font-size="14" font-weight="700" fill="#263238">${esc(r.call)}</text>` +
-        `<text x="196" y="${y}" font-size="13" fill="#263238">${esc(r.mode)}</text>` +
-        `<text x="262" y="${y}" font-size="14" font-weight="700" fill="#263238">${esc(r.section || "—")}</text>` +
-        `<text x="330" y="${y}" font-size="13" fill="#263238">${r.points}点</text>` +
-        `<text x="396" y="${y}" font-size="13" font-weight="700" fill="${statusColor(r.status)}">${esc(r.status)}</text>`
+        `<text x="12" y="${y}" font-size="${fonts.log - 1}" fill="#8D6E63">${r.at > 0 ? jstTime(r.at) : "--:--"}</text>` +
+        `<text x="66" y="${y}" font-size="${fonts.log}" font-weight="700" fill="#263238">${esc(r.call)}</text>` +
+        `<text x="196" y="${y}" font-size="${fonts.log - 1}" fill="#263238">${esc(r.mode)}</text>` +
+        `<text x="262" y="${y}" font-size="${fonts.log}" font-weight="700" fill="#263238">${esc(r.section || "—")}</text>` +
+        `<text x="330" y="${y}" font-size="${fonts.log - 1}" fill="#263238">${r.points}点</text>` +
+        `<text x="396" y="${y}" font-size="${fonts.log - 1}" font-weight="700" fill="${statusColor(r.status)}">${esc(r.status)}</text>`
       )
     })
     .join("")
@@ -321,17 +344,43 @@ function multSvg(qsosCount: number, points: number, mults: Set<string>, rows: Fo
   const content =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 ${height}">` +
     `<rect width="640" height="${height}" fill="${colors.bg}"/>` +
-    `<text x="12" y="34" font-size="20" font-weight="800" fill="#263238">TAMAGAWA Mult Check</text>` +
-    `<text x="628" y="22" text-anchor="end" font-size="11" fill="#8D6E63">TOTAL</text>` +
-    `<text x="628" y="50" text-anchor="end" font-size="26" font-weight="800" fill="#263238">${total}</text>` +
-    `<text x="12" y="76" font-size="14" fill="#263238">QSO ${qsosCount} ・ 得点 ${points} ・ マルチ ${mults.size}/23 ・ ${points} × ${mults.size}</text>` +
+    `<text x="12" y="34" font-size="${fonts.base + 6}" font-weight="800" fill="#263238">多摩川コンテスト Multi Check</text>` +
+    `<text x="628" y="22" text-anchor="end" font-size="${fonts.base - 3}" fill="#8D6E63">TOTAL</text>` +
+    `<text x="628" y="50" text-anchor="end" font-size="${fonts.score + 12}" font-weight="800" fill="#263238">${total}</text>` +
+    `<text x="628" y="68" text-anchor="end" font-size="${fonts.base - 3}" fill="#8D6E63">v${esc(String(manifest.version ?? ""))}</text>` +
+    `<text x="12" y="76" font-size="${fonts.score}" fill="#263238">QSO ${qsosCount} ・ 得点 ${points} ・ マルチ ${mults.size}/23 ・ ${points} × ${mults.size}</text>` +
     `<line x1="12" y1="88" x2="628" y2="88" stroke="#F0D9B5" stroke-width="2"/>` +
-    `<text x="12" y="${gridTop - 10}" font-size="11" fill="#8D6E63">MULTIPLIER — セクション取得状況</text>` +
+    `<text x="12" y="${gridTop - 10}" font-size="${fonts.base - 3}" fill="#8D6E63">MULTIPLIER — セクション取得状況</text>` +
     cells +
-    `<text x="12" y="${listTop}" font-size="11" fill="#8D6E63">LOG — 直近の交信</text>` +
-    (recent.length ? listRows : `<text x="12" y="${listTop + 24}" font-size="13" fill="#8D6E63">まだ交信がありません</text>`) +
+    `<text x="12" y="${listTop}" font-size="${fonts.base - 3}" fill="#8D6E63">LOG — ${filter ? `${filter} の交信` : "直近の交信"}</text>` +
+    (filter ? `<text x="628" y="${listTop}" text-anchor="end" font-size="${fonts.base - 3}" fill="#C62828">✕ 絞り込みを解除</text>` : "") +
+    (recent.length
+      ? listRows
+      : `<text x="12" y="${listTop + fonts.base + 8}" font-size="${fonts.base - 1}" fill="#8D6E63">${filter ? "このセクションの交信はまだありません" : "まだ交信がありません"}</text>`) +
     `</svg>`
-  return { kind: "svg", content }
+
+  // The drawing is one scene layer; the interactivity is a transparent
+  // button over each tile. Tapping one answers with the placement's
+  // `filterSection` config, and the app renders the pane again filtered
+  // to that section's QSOs. Tapping the selected tile (or the clear
+  // label) clears the filter.
+  const controls: PanelSceneControl[] = SECTIONS.map((s, i) => ({
+    id: `tile-${s}`,
+    label: `${s} の交信を表示`,
+    kind: "button",
+    x: 12 + (i % 6) * 104,
+    y: gridTop + Math.floor(i / 6) * 48,
+    width: 96,
+    height: 42,
+    event: `tile:${s}`,
+  }))
+  if (filter) {
+    controls.push({ id: "clear-filter", label: "絞り込みを解除", kind: "button", x: 440, y: listTop - 16, width: 188, height: 20, event: "clear" })
+  }
+  return {
+    kind: "scene",
+    scene: { version: 1, width: 640, height, values: {}, layers: [{ id: "main", x: 0, y: 0, width: 640, height, svg: content }], controls },
+  }
 }
 
 const MultPanel: PanelHook = {
@@ -339,10 +388,12 @@ const MultPanel: PanelHook = {
     return [
       {
         key: "mults",
-        title: "TAMAGAWA Mult Check",
+        title: "多摩川コンテスト Multi Check",
         description: "Score, multiplier checklist and recent contacts for the Tamagawa Contest",
         icon: manifest.icon,
         on: ["operation", "qsoLogged"],
+        config: ["filterSection"],
+        initialConfig: { filterSection: "" },
         // The panel's own settings, shown behind the gear in Layout Setup
         // and persisted per placement; render reads them as args.config.
         form: [
@@ -385,6 +436,62 @@ const MultPanel: PanelHook = {
               { value: "#EDF4FA", label: "薄青" },
             ],
           },
+          {
+            type: "field",
+            fieldType: "select",
+            key: "scoreFontSize",
+            label: "得点の文字サイズ (pt)",
+            value: FONT_DEFAULTS.score,
+            options: [
+              { value: 11, label: "11 pt" },
+              { value: 12, label: "12 pt" },
+              { value: 14, label: "14 pt" },
+              { value: 16, label: "16 pt" },
+              { value: 18, label: "18 pt" },
+            ],
+          },
+          {
+            type: "field",
+            fieldType: "select",
+            key: "tileFontSize",
+            label: "マルチタイルの文字サイズ (pt)",
+            value: FONT_DEFAULTS.tile,
+            options: [
+              { value: 14, label: "14 pt" },
+              { value: 16, label: "16 pt" },
+              { value: 18, label: "18 pt" },
+              { value: 20, label: "20 pt" },
+              { value: 22, label: "22 pt" },
+            ],
+          },
+          {
+            type: "field",
+            fieldType: "select",
+            key: "logFontSize",
+            label: "コール行の文字サイズ (pt)",
+            value: FONT_DEFAULTS.log,
+            options: [
+              { value: 11, label: "11 pt" },
+              { value: 12, label: "12 pt" },
+              { value: 13, label: "13 pt" },
+              { value: 14, label: "14 pt" },
+              { value: 16, label: "16 pt" },
+            ],
+          },
+          {
+            type: "field",
+            fieldType: "select",
+            key: "baseFontSize",
+            label: "その他の文字サイズ (pt)",
+            value: FONT_DEFAULTS.base,
+            options: [
+              { value: 11, label: "11 pt" },
+              { value: 12, label: "12 pt" },
+              { value: 14, label: "14 pt" },
+              { value: 16, label: "16 pt" },
+              { value: 18, label: "18 pt" },
+            ],
+          },
         ],
       },
     ]
@@ -411,7 +518,31 @@ const MultPanel: PanelHook = {
       unworked: panelColor(args.config, "unworkedColor", COLOR_DEFAULTS.unworked),
       bg: panelColor(args.config, "bgColor", COLOR_DEFAULTS.bg),
     }
-    return multSvg(count, points, mults, rows, colors)
+    const fonts = {
+      tile: panelFont(args.config, "tileFontSize", FONT_DEFAULTS.tile),
+      log: panelFont(args.config, "logFontSize", FONT_DEFAULTS.log),
+      base: panelFont(args.config, "baseFontSize", FONT_DEFAULTS.base),
+      score: panelFont(args.config, "scoreFontSize", FONT_DEFAULTS.score),
+    }
+    const rawFilter = args.config?.filterSection
+    const filter = typeof rawFilter === "string" && (SECTIONS as string[]).includes(rawFilter) ? rawFilter : ""
+    return multSvg(count, points, mults, rows, colors, fonts, filter)
+  },
+
+  /// A tile tap: answer with the placement's filterSection config and the
+  /// app renders the pane again, filtered. Tapping the selected tile, or
+  /// the clear label, resets it.
+  async onEvent(args, _ctx): Promise<PanelSceneEventResult> {
+    const action = args.event?.action ?? ""
+    const current = typeof args.config?.filterSection === "string" ? args.config.filterSection : ""
+    if (action === "clear") return { values: {}, config: { filterSection: "" } }
+    if (action.startsWith("tile:")) {
+      const section = action.slice("tile:".length)
+      if ((SECTIONS as string[]).includes(section)) {
+        return { values: {}, config: { filterSection: section === current ? "" : section } }
+      }
+    }
+    return { values: {} }
   },
 }
 
