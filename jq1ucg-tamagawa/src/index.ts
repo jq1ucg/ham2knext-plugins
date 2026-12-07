@@ -266,6 +266,66 @@ async function readQsos(operation: Record<string, JSONValue>, ctx: HookContext):
   return (operation.qsos ?? []) as Record<string, JSONValue>[]
 }
 
+/// XML-escape a value bound for the scene's SVG: callsigns are tame, but a
+/// panel that interpolates raw text is one odd character away from a
+/// document that does not parse.
+function esc(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
+/// The whole mult-check as one scene: a single SVG layer drawn per render,
+/// so the layout is exactly the design (score header, section chips, log
+/// list) and nothing depends on live bindings. Colors are fixed, in the
+/// deep-navy style the SDK's own scene samples use.
+function multScene(qsosCount: number, points: number, mults: Set<string>, rows: FoldRow[]): PanelContent {
+  const total = points * mults.size
+  const recent = rows.slice(-8).reverse()
+  const chipRows = Math.ceil(SECTIONS.length / 8)
+  const chipsTop = 128
+  const listTop = chipsTop + chipRows * 36 + 22
+  const height = listTop + 30 + Math.max(recent.length, 1) * 27 + 14
+
+  const chips = SECTIONS.map((s, i) => {
+    const x = 16 + (i % 8) * 74
+    const y = chipsTop + Math.floor(i / 8) * 36
+    const got = mults.has(s)
+    const fill = got ? "#2F7FA6" : "none"
+    const stroke = got ? "#2F7FA6" : "#3D5A76"
+    const color = got ? "#FFFFFF" : "#8FA6BC"
+    return `<rect x="${x}" y="${y}" width="68" height="29" rx="7" fill="${fill}" stroke="${stroke}"/><text x="${x + 34}" y="${y + 20}" text-anchor="middle" font-size="14" font-weight="600" fill="${color}">${s}</text>`
+  }).join("")
+
+  const statusColor = (status: string) => (status === "新マルチ" ? "#7BD88F" : status === "マルチ済" ? "#8FA6BC" : status === "重複" ? "#6E8296" : "#F08A8A")
+  const listRows = recent
+    .map((r, i) => {
+      const y = listTop + 30 + i * 27
+      return (
+        `<text x="16" y="${y}" font-size="14" fill="#8FA6BC">${r.at > 0 ? jstTime(r.at) : "--:--"}</text>` +
+        `<text x="76" y="${y}" font-size="15" font-weight="700" fill="#E7EDF4">${esc(r.call)}</text>` +
+        `<text x="216" y="${y}" font-size="14" fill="#C7D3E0">${esc(r.mode)}</text>` +
+        `<text x="286" y="${y}" font-size="14" font-weight="600" fill="#E7EDF4">${esc(r.section || "—")}</text>` +
+        `<text x="356" y="${y}" font-size="14" fill="#C7D3E0">${r.points}点</text>` +
+        `<text x="426" y="${y}" font-size="14" font-weight="600" fill="${statusColor(r.status)}">${esc(r.status)}</text>`
+      )
+    })
+    .join("")
+
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 ${height}">` +
+    `<rect width="640" height="${height}" rx="16" fill="#142337"/>` +
+    `<text x="16" y="36" font-size="21" font-weight="800" fill="#E7EDF4">TAMAGAWA Mult Check</text>` +
+    `<text x="624" y="30" text-anchor="end" font-size="12" fill="#8FA6BC">TOTAL</text>` +
+    `<text x="624" y="58" text-anchor="end" font-size="27" font-weight="800" fill="#FFFFFF">${total}</text>` +
+    `<text x="16" y="82" font-size="16" fill="#C7D3E0">QSO ${qsosCount} · 得点 ${points} · マルチ ${mults.size}/23 · ${points} × ${mults.size}</text>` +
+    `<text x="16" y="${chipsTop - 12}" font-size="12" fill="#8FA6BC">MULTIPLIER — セクション取得状況</text>` +
+    chips +
+    `<text x="16" y="${listTop + 8}" font-size="12" fill="#8FA6BC">LOG — 直近の交信</text>` +
+    (recent.length ? listRows : `<text x="16" y="${listTop + 30}" font-size="14" fill="#8FA6BC">まだ交信がありません</text>`) +
+    `</svg>`
+
+  return { kind: "scene", scene: { version: 1, width: 640, height, values: {}, layers: [{ id: "main", x: 0, y: 0, width: 640, height, svg }] } }
+}
+
 const MultPanel: PanelHook = {
   async getPanels(_args: Record<string, never>, _ctx: HookContext): Promise<PanelDescriptor[]> {
     return [
@@ -295,25 +355,7 @@ const MultPanel: PanelHook = {
     }
     const qsos = await readQsos(operation, ctx)
     const { rows, count, points, mults } = foldLog(qsos)
-    const got = SECTIONS.filter((s) => mults.has(s))
-    const left = SECTIONS.filter((s) => !mults.has(s))
-    const lines: string[] = [
-      "## TAMAGAWA マルチチェック",
-      "",
-      `**QSO ${count} · 得点 ${points} · マルチ ${mults.size}/23 · 総得点 ${points * mults.size}**`,
-      "",
-      `取得済（${got.length}）：${got.length ? got.map((s) => `**${s}**`).join(" ") : "—"}`,
-      "",
-      `未取得（${left.length}）：${left.length ? left.join(" ") : "なし。全セクション制覇！"}`,
-    ]
-    const recent = rows.slice(-5).reverse()
-    if (recent.length) {
-      lines.push("", "### 直近の交信")
-      for (const r of recent) {
-        lines.push(`- ${r.at > 0 ? jstTime(r.at) : "--:--"} ${r.call} ${r.mode} ${r.section || "—"} — ${r.points}点・${r.status}`)
-      }
-    }
-    return { kind: "markdown", content: lines.join("\n") }
+    return multScene(count, points, mults, rows)
   },
 }
 
