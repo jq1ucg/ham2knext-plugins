@@ -273,57 +273,57 @@ function esc(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
 
-/// The whole mult-check as one scene: a single SVG layer drawn per render,
-/// so the layout is exactly the design (score header, section chips, log
-/// list) and nothing depends on live bindings. Colors are fixed, in the
-/// deep-navy style the SDK's own scene samples use.
-function multScene(qsosCount: number, points: number, mults: Set<string>, rows: FoldRow[]): PanelContent {
+/// The mult check as a static HTML document: no scene, no bindings — one
+/// render, one page, which is what makes it fast. The page background is a
+/// paler orange than the unworked cells, per the operator's mock sign-off:
+/// worked sections light green, unworked light orange, page palest orange.
+function multHtml(qsosCount: number, points: number, mults: Set<string>, rows: FoldRow[]): PanelContent {
   const total = points * mults.size
   const recent = rows.slice(-8).reverse()
-  const chipRows = Math.ceil(SECTIONS.length / 8)
-  const chipsTop = 128
-  const listTop = chipsTop + chipRows * 36 + 22
-  const height = listTop + 30 + Math.max(recent.length, 1) * 27 + 14
+  const statusColor = (status: string) => (status === "新マルチ" ? "#2E7D32" : status === "マルチ済" ? "#5F7263" : status === "重複" ? "#8A8A8A" : "#C62828")
 
-  const chips = SECTIONS.map((s, i) => {
-    const x = 16 + (i % 8) * 74
-    const y = chipsTop + Math.floor(i / 8) * 36
-    const got = mults.has(s)
-    const fill = got ? "#2F7FA6" : "none"
-    const stroke = got ? "#2F7FA6" : "#3D5A76"
-    const color = got ? "#FFFFFF" : "#8FA6BC"
-    return `<rect x="${x}" y="${y}" width="68" height="29" rx="7" fill="${fill}" stroke="${stroke}"/><text x="${x + 34}" y="${y + 20}" text-anchor="middle" font-size="14" font-weight="600" fill="${color}">${s}</text>`
-  }).join("")
+  const cells = SECTIONS.map((s) => {
+    const bg = mults.has(s) ? "#D7F0D7" : "#FFE0B8"
+    return `<td style="background:${bg}">${s}</td>`
+  })
+  while (cells.length % 8 !== 0) cells.push(`<td style="background:transparent"></td>`)
+  const gridRows: string[] = []
+  for (let i = 0; i < cells.length; i += 8) gridRows.push(`<tr>${cells.slice(i, i + 8).join("")}</tr>`)
 
-  const statusColor = (status: string) => (status === "新マルチ" ? "#7BD88F" : status === "マルチ済" ? "#8FA6BC" : status === "重複" ? "#6E8296" : "#F08A8A")
   const listRows = recent
-    .map((r, i) => {
-      const y = listTop + 30 + i * 27
-      return (
-        `<text x="16" y="${y}" font-size="14" fill="#8FA6BC">${r.at > 0 ? jstTime(r.at) : "--:--"}</text>` +
-        `<text x="76" y="${y}" font-size="15" font-weight="700" fill="#E7EDF4">${esc(r.call)}</text>` +
-        `<text x="216" y="${y}" font-size="14" fill="#C7D3E0">${esc(r.mode)}</text>` +
-        `<text x="286" y="${y}" font-size="14" font-weight="600" fill="#E7EDF4">${esc(r.section || "—")}</text>` +
-        `<text x="356" y="${y}" font-size="14" fill="#C7D3E0">${r.points}点</text>` +
-        `<text x="426" y="${y}" font-size="14" font-weight="600" fill="${statusColor(r.status)}">${esc(r.status)}</text>`
-      )
-    })
+    .map(
+      (r) =>
+        `<tr><td class="time">${r.at > 0 ? jstTime(r.at) : "--:--"}</td><td class="call">${esc(r.call)}</td><td>${esc(r.mode)}</td><td class="sec">${esc(r.section || "—")}</td><td>${r.points}点</td><td class="status" style="color:${statusColor(r.status)}">${esc(r.status)}</td></tr>`,
+    )
     .join("")
 
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 ${height}">` +
-    `<rect width="640" height="${height}" rx="16" fill="#142337"/>` +
-    `<text x="16" y="36" font-size="21" font-weight="800" fill="#E7EDF4">TAMAGAWA Mult Check</text>` +
-    `<text x="624" y="30" text-anchor="end" font-size="12" fill="#8FA6BC">TOTAL</text>` +
-    `<text x="624" y="58" text-anchor="end" font-size="27" font-weight="800" fill="#FFFFFF">${total}</text>` +
-    `<text x="16" y="82" font-size="16" fill="#C7D3E0">QSO ${qsosCount} · 得点 ${points} · マルチ ${mults.size}/23 · ${points} × ${mults.size}</text>` +
-    `<text x="16" y="${chipsTop - 12}" font-size="12" fill="#8FA6BC">MULTIPLIER — セクション取得状況</text>` +
-    chips +
-    `<text x="16" y="${listTop + 8}" font-size="12" fill="#8FA6BC">LOG — 直近の交信</text>` +
-    (recent.length ? listRows : `<text x="16" y="${listTop + 30}" font-size="14" fill="#8FA6BC">まだ交信がありません</text>`) +
-    `</svg>`
-
-  return { kind: "scene", scene: { version: 1, width: 640, height, values: {}, layers: [{ id: "main", x: 0, y: 0, width: 640, height, svg }] } }
+  const content = `<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: #FFF4E3; color: #263238; font-family: sans-serif; }
+  .wrap { padding: 10px 12px 12px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #F0D9B5; padding-bottom: 6px; }
+  .title { font-size: 17px; font-weight: 800; }
+  .total-label { font-size: 10px; color: #8D6E63; text-align: right; }
+  .total { font-size: 24px; font-weight: 800; text-align: right; line-height: 1; }
+  .score { font-size: 13px; margin: 6px 0 10px; }
+  .cap { font-size: 11px; color: #8D6E63; margin: 10px 0 4px; }
+  table.grid { border-collapse: separate; border-spacing: 3px; width: 100%; table-layout: fixed; text-align: center; font-weight: 700; font-size: 13px; }
+  table.grid td { border-radius: 6px; padding: 6px 0; }
+  table.log { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.log td { padding: 4px 2px; border-bottom: 1px solid #F0D9B5; }
+  table.log td.time { color: #8D6E63; }
+  table.log td.call, table.log td.sec { font-weight: 700; }
+  table.log td.status { font-weight: 700; }
+</style>
+<div class="wrap">
+  <div class="head"><div class="title">TAMAGAWA Mult Check</div><div><div class="total-label">TOTAL</div><div class="total">${total}</div></div></div>
+  <div class="score">QSO ${qsosCount} ・ 得点 ${points} ・ マルチ ${mults.size}/23 ・ ${points} × ${mults.size}</div>
+  <div class="cap">MULTIPLIER — セクション取得状況</div>
+  <table class="grid">${gridRows.join("")}</table>
+  <div class="cap">LOG — 直近の交信</div>
+  ${recent.length ? `<table class="log">${listRows}</table>` : `<div style="font-size:13px;color:#8D6E63">まだ交信がありません</div>`}
+</div>`
+  return { kind: "html", content }
 }
 
 const MultPanel: PanelHook = {
@@ -355,7 +355,7 @@ const MultPanel: PanelHook = {
     }
     const qsos = await readQsos(operation, ctx)
     const { rows, count, points, mults } = foldLog(qsos)
-    return multScene(count, points, mults, rows)
+    return multHtml(count, points, mults, rows)
   },
 }
 
