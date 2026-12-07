@@ -1,4 +1,4 @@
-# Tamagawa Contest（jq1ucg-tamagawa）v0.1.0
+# Tamagawa Contest（jq1ucg-tamagawa）v0.2.0
 
 Ham2K Logger Next（ham2k/halo）用・多摩川コンテスト対応拡張。マルチチェック付き。
 
@@ -15,7 +15,7 @@ Ham2K Logger Next（ham2k/halo）用・多摩川コンテスト対応拡張。�
 - セットアップで自局セクションコードを登録（送信用）
 
 ## インストール
-Ham2K Logger で Settings → Extensions & Features → Install from file… から `jq1ucg-tamagawa-0.1.0.h2kext` を選ぶ。要API 32。運用に Tamagawa Contest を追加すると交換欄（Section）が出る。
+Ham2K Logger で Settings → Extensions & Features → Install from file… から `jq1ucg-tamagawa-0.2.0.h2kext` を選ぶ。要API 31。運用に Tamagawa Contest を追加すると交換欄（Section）が出る。
 
 ## 未対応・注意
 - Cabrillo書き出しフックは未実装（アプリ標準のエクスポートは使用可）

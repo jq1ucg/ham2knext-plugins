@@ -9,7 +9,7 @@ Ham2K Logger Next（ham2k/halo）用プラグイン（拡張）を、プラグ�
 
 ## インストール
 
-各ディレクトリの `.h2kext` をダウンロードし、Ham2K Logger の **Settings → Extensions & Features → Install from file…** から選んでください（要API 32）。詳細は各プラグインの README を参照。
+各ディレクトリの `.h2kext` をダウンロードし、Ham2K Logger の **Settings → Extensions & Features → Install from file…** から選んでください（要API 31）。詳細は各プラグインの README を参照。
 
 ## ビルド
 

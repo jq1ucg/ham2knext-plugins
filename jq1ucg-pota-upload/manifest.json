@@ -1,5 +1,5 @@
 {
-  "api": 32,
+  "api": 31,
   "category": "dashboard",
   "description": "One-tap POTA log upload prep: a validated ADIF file per park and UTC day, named the way pota.app wants, with a straight line to the upload page",
   "hooks": ["panel", "export"],
@@ -16,5 +16,5 @@
     "i18next": "^23.0.0",
     "liquidjs": "^10.0.0"
   },
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
