@@ -45,7 +45,7 @@ type Operation = Record<string, JSONValue>
 
 /// The operation's POTA activation references, e.g. "JP-1234".
 function activationRefs(operation: Operation): { ref: string; name?: string }[] {
-  const refs = Array.isArray(operation.refs) ? operation.refs : []
+  const refs = operation && Array.isArray(operation.refs) ? operation.refs : []
   const seen = new Set<string>()
   const out: { ref: string; name?: string }[] = []
   for (const entry of refs) {

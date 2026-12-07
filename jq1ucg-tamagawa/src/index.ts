@@ -51,8 +51,8 @@ function str(value: JSONValue | undefined): string {
   return typeof value === "string" ? value : ""
 }
 
-function refOfType(container: Record<string, JSONValue>, type: string): Record<string, JSONValue> | undefined {
-  return ((container.refs as Record<string, JSONValue>[] | undefined) ?? []).find((r) => r?.type === type)
+function refOfType(container: Record<string, JSONValue> | undefined, type: string): Record<string, JSONValue> | undefined {
+  return ((container?.refs as Record<string, JSONValue>[] | undefined) ?? []).find((r) => r?.type === type)
 }
 
 /// A section code as typed, uppercased; "" when it is not one of the 23.
@@ -266,6 +266,11 @@ const MultPanel: PanelHook = {
 
   async render(args: PanelRenderArgs, ctx: HookContext): Promise<PanelContent> {
     const operation = args.operation
+    if (!operation) {
+      // Placed somewhere with no operation open (a home layout, say):
+      // say so instead of throwing on the missing operation.
+      return { kind: "markdown", content: "## TAMAGAWA マルチチェック\n\n運用が開かれていません。" }
+    }
     if (!refOfType(operation, TYPE)) {
       return {
         kind: "markdown",
