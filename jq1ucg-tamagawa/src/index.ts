@@ -319,40 +319,60 @@ function multSvg(
   const height = listTop + fonts.base + 8 + Math.max(recent.length, 1) * rowPitch + 12
   const statusColor = (status: string) => (status === "新マルチ" ? "#2E7D32" : status === "マルチ済" ? "#5F7263" : status === "重複" ? "#8A8A8A" : "#C62828")
 
-  const cells = SECTIONS.map((s, i) => {
+  // Compact drawing: shared presentation attributes live on <g> wrappers
+  // and are inherited by their children (core SVG), instead of being
+  // repeated on every element — the payload the app must parse and draw
+  // shrinks by about a third with no visual change.
+  const tileRects = SECTIONS.map((s, i) => {
     const x = 12 + (i % 6) * 104
     const y = gridTop + Math.floor(i / 6) * 48
     const fill = mults.has(s) ? colors.worked : colors.unworked
     const stroke = filter === s ? ` stroke="#C62828" stroke-width="3"` : ""
-    return `<rect x="${x}" y="${y}" width="96" height="42" rx="8" fill="${fill}"${stroke}/><text x="${x + 48}" y="${y + 21 + fonts.tile * 0.38}" text-anchor="middle" font-size="${fonts.tile}" font-weight="700" fill="#263238">${s}</text>`
+    return `<rect x="${x}" y="${y}" width="96" height="42" rx="8" fill="${fill}"${stroke}/>`
   }).join("")
+  const tileTexts =
+    `<g font-size="${fonts.tile}" font-weight="700" fill="#263238" text-anchor="middle">` +
+    SECTIONS.map((s, i) => {
+      const x = 12 + (i % 6) * 104
+      const y = gridTop + Math.floor(i / 6) * 48
+      return `<text x="${x + 48}" y="${y + 21 + fonts.tile * 0.38}">${s}</text>`
+    }).join("") +
+    `</g>`
+  const cells = tileRects + tileTexts
 
-  const listRows = recent
-    .map((r, i) => {
-      const y = listTop + fonts.base + 8 + i * rowPitch
-      return (
-        `<text x="12" y="${y}" font-size="${fonts.log - 1}" fill="#8D6E63">${r.at > 0 ? jstTime(r.at) : "--:--"}</text>` +
-        `<text x="66" y="${y}" font-size="${fonts.log}" font-weight="700" fill="#263238">${esc(r.call)}</text>` +
-        `<text x="196" y="${y}" font-size="${fonts.log - 1}" fill="#263238">${esc(r.mode)}</text>` +
-        `<text x="262" y="${y}" font-size="${fonts.log}" font-weight="700" fill="#263238">${esc(r.section || "—")}</text>` +
-        `<text x="330" y="${y}" font-size="${fonts.log - 1}" fill="#263238">${r.points}点</text>` +
-        `<text x="396" y="${y}" font-size="${fonts.log - 1}" font-weight="700" fill="${statusColor(r.status)}">${esc(r.status)}</text>`
-      )
-    })
-    .join("")
+  const listRows =
+    `<g font-size="${fonts.log - 1}" fill="#263238">` +
+    recent
+      .map((r, i) => {
+        const y = listTop + fonts.base + 8 + i * rowPitch
+        return (
+          `<text x="12" y="${y}" fill="#8D6E63">${r.at > 0 ? jstTime(r.at) : "--:--"}</text>` +
+          `<text x="66" y="${y}" font-size="${fonts.log}" font-weight="700">${esc(r.call)}</text>` +
+          `<text x="196" y="${y}">${esc(r.mode)}</text>` +
+          `<text x="262" y="${y}" font-size="${fonts.log}" font-weight="700">${esc(r.section || "—")}</text>` +
+          `<text x="330" y="${y}">${r.points}点</text>` +
+          `<text x="396" y="${y}" font-weight="700" fill="${statusColor(r.status)}">${esc(r.status)}</text>`
+        )
+      })
+      .join("") +
+    `</g>`
 
   const content =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 ${height}">` +
     `<rect width="640" height="${height}" fill="${colors.bg}"/>` +
-    `<text x="12" y="34" font-size="${fonts.base + 6}" font-weight="800" fill="#263238">多摩川コンテスト Multi Check</text>` +
-    `<text x="628" y="22" text-anchor="end" font-size="${fonts.base - 3}" fill="#8D6E63">TOTAL</text>` +
-    `<text x="628" y="50" text-anchor="end" font-size="${fonts.score + 12}" font-weight="800" fill="#263238">${total}</text>` +
-    `<text x="628" y="68" text-anchor="end" font-size="${fonts.base - 3}" fill="#8D6E63">v${esc(String(manifest.version ?? ""))}</text>` +
-    `<text x="12" y="76" font-size="${fonts.score}" fill="#263238">QSO ${qsosCount} ・ 得点 ${points} ・ マルチ ${mults.size}/23 ・ ${points} × ${mults.size}</text>` +
+    `<g fill="#263238">` +
+    `<text x="12" y="34" font-size="${fonts.base + 6}" font-weight="800">多摩川コンテスト Multi Check</text>` +
+    `<text x="628" y="50" text-anchor="end" font-size="${fonts.score + 12}" font-weight="800">${total}</text>` +
+    `<text x="12" y="76" font-size="${fonts.score}">QSO ${qsosCount} ・ 得点 ${points} ・ マルチ ${mults.size}/23 ・ ${points} × ${mults.size}</text>` +
+    `</g>` +
+    `<g fill="#8D6E63" font-size="${fonts.base - 3}">` +
+    `<text x="628" y="22" text-anchor="end">TOTAL</text>` +
+    `<text x="628" y="68" text-anchor="end">v${esc(String(manifest.version ?? ""))}</text>` +
+    `<text x="12" y="${gridTop - 10}">MULTIPLIER — セクション取得状況</text>` +
+    `<text x="12" y="${listTop}">LOG — ${filter ? `${filter} の交信` : "直近の交信"}</text>` +
+    `</g>` +
     `<line x1="12" y1="88" x2="628" y2="88" stroke="#F0D9B5" stroke-width="2"/>` +
-    `<text x="12" y="${gridTop - 10}" font-size="${fonts.base - 3}" fill="#8D6E63">MULTIPLIER — セクション取得状況</text>` +
     cells +
-    `<text x="12" y="${listTop}" font-size="${fonts.base - 3}" fill="#8D6E63">LOG — ${filter ? `${filter} の交信` : "直近の交信"}</text>` +
     (filter ? `<text x="628" y="${listTop}" text-anchor="end" font-size="${fonts.base - 3}" fill="#C62828">✕ 絞り込みを解除</text>` : "") +
     (recent.length
       ? listRows
@@ -366,7 +386,7 @@ function multSvg(
   // label) clears the filter.
   const controls: PanelSceneControl[] = SECTIONS.map((s, i) => ({
     id: `tile-${s}`,
-    label: `${s} の交信を表示`,
+    label: s,
     kind: "button",
     x: 12 + (i % 6) * 104,
     y: gridTop + Math.floor(i / 6) * 48,
