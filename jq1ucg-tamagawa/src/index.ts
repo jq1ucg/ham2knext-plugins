@@ -273,25 +273,35 @@ function esc(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
 
+/// Panel colors, settable per placed panel from its settings form (the
+/// gear in Layout Setup): the app persists the choices and hands them back
+/// as `args.config`. Anything that is not a plain #RRGGBB falls back to the
+/// default palette, so a hand-edited layout file cannot break the drawing.
+const COLOR_DEFAULTS = { worked: "#D7F0D7", unworked: "#FFE0B8", bg: "#FFF4E3" }
+function panelColor(config: Record<string, JSONValue> | undefined, key: string, fallback: string): string {
+  const v = config?.[key]
+  return typeof v === "string" && /^#[0-9A-Fa-f]{6}$/.test(v) ? v : fallback
+}
+
 /// The mult check as one SVG document, drawn by the app as a vector image:
 /// no web view (the html kind failed to load on the operator's Android
 /// WebView) and no scene machinery (slower than a static page). The layout
 /// is the approved mock: worked sections light green, unworked light
 /// orange, page background an even paler orange.
-function multSvg(qsosCount: number, points: number, mults: Set<string>, rows: FoldRow[]): PanelContent {
+function multSvg(qsosCount: number, points: number, mults: Set<string>, rows: FoldRow[], colors = COLOR_DEFAULTS): PanelContent {
   const total = points * mults.size
   const recent = rows.slice(-8).reverse()
-  const gridTop = 118
-  const gridRows = Math.ceil(SECTIONS.length / 8)
-  const listTop = gridTop + gridRows * 35 + 26
+  const gridTop = 122
+  const gridRows = Math.ceil(SECTIONS.length / 6)
+  const listTop = gridTop + gridRows * 48 + 26
   const height = listTop + 24 + Math.max(recent.length, 1) * 26 + 12
   const statusColor = (status: string) => (status === "新マルチ" ? "#2E7D32" : status === "マルチ済" ? "#5F7263" : status === "重複" ? "#8A8A8A" : "#C62828")
 
   const cells = SECTIONS.map((s, i) => {
-    const x = 12 + (i % 8) * 77
-    const y = gridTop + Math.floor(i / 8) * 35
-    const fill = mults.has(s) ? "#D7F0D7" : "#FFE0B8"
-    return `<rect x="${x}" y="${y}" width="71" height="29" rx="6" fill="${fill}"/><text x="${x + 35.5}" y="${y + 20}" text-anchor="middle" font-size="14" font-weight="700" fill="#263238">${s}</text>`
+    const x = 12 + (i % 6) * 104
+    const y = gridTop + Math.floor(i / 6) * 48
+    const fill = mults.has(s) ? colors.worked : colors.unworked
+    return `<rect x="${x}" y="${y}" width="96" height="42" rx="8" fill="${fill}"/><text x="${x + 48}" y="${y + 28}" text-anchor="middle" font-size="18" font-weight="700" fill="#263238">${s}</text>`
   }).join("")
 
   const listRows = recent
@@ -310,7 +320,7 @@ function multSvg(qsosCount: number, points: number, mults: Set<string>, rows: Fo
 
   const content =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 ${height}">` +
-    `<rect width="640" height="${height}" fill="#FFF4E3"/>` +
+    `<rect width="640" height="${height}" fill="${colors.bg}"/>` +
     `<text x="12" y="34" font-size="20" font-weight="800" fill="#263238">TAMAGAWA Mult Check</text>` +
     `<text x="628" y="22" text-anchor="end" font-size="11" fill="#8D6E63">TOTAL</text>` +
     `<text x="628" y="50" text-anchor="end" font-size="26" font-weight="800" fill="#263238">${total}</text>` +
@@ -333,6 +343,49 @@ const MultPanel: PanelHook = {
         description: "Score, multiplier checklist and recent contacts for the Tamagawa Contest",
         icon: manifest.icon,
         on: ["operation", "qsoLogged"],
+        // The panel's own settings, shown behind the gear in Layout Setup
+        // and persisted per placement; render reads them as args.config.
+        form: [
+          {
+            type: "field",
+            fieldType: "select",
+            key: "workedColor",
+            label: "獲得セクションの色",
+            value: COLOR_DEFAULTS.worked,
+            options: [
+              { value: "#D7F0D7", label: "薄緑" },
+              { value: "#A9DCA9", label: "緑" },
+              { value: "#BBDEFB", label: "青" },
+              { value: "#FFF3B0", label: "黄" },
+            ],
+          },
+          {
+            type: "field",
+            fieldType: "select",
+            key: "unworkedColor",
+            label: "未獲得セクションの色",
+            value: COLOR_DEFAULTS.unworked,
+            options: [
+              { value: "#FFE0B8", label: "薄オレンジ" },
+              { value: "#FFCC80", label: "オレンジ" },
+              { value: "#F6C6D5", label: "ピンク" },
+              { value: "#E3E3E3", label: "グレー" },
+            ],
+          },
+          {
+            type: "field",
+            fieldType: "select",
+            key: "bgColor",
+            label: "背景の色",
+            value: COLOR_DEFAULTS.bg,
+            options: [
+              { value: "#FFF4E3", label: "最薄オレンジ" },
+              { value: "#FFFFFF", label: "白" },
+              { value: "#F4F4F4", label: "薄グレー" },
+              { value: "#EDF4FA", label: "薄青" },
+            ],
+          },
+        ],
       },
     ]
   },
@@ -353,7 +406,12 @@ const MultPanel: PanelHook = {
     }
     const qsos = await readQsos(operation, ctx)
     const { rows, count, points, mults } = foldLog(qsos)
-    return multSvg(count, points, mults, rows)
+    const colors = {
+      worked: panelColor(args.config, "workedColor", COLOR_DEFAULTS.worked),
+      unworked: panelColor(args.config, "unworkedColor", COLOR_DEFAULTS.unworked),
+      bg: panelColor(args.config, "bgColor", COLOR_DEFAULTS.bg),
+    }
+    return multSvg(count, points, mults, rows, colors)
   },
 }
 
