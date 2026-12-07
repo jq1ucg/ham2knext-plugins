@@ -294,6 +294,13 @@ function panelFont(config: Record<string, JSONValue> | undefined, key: string, f
   return Number.isFinite(v) && v >= 8 && v <= 32 ? v : fallback
 }
 
+/// How many log rows the panel shows, from its settings: 8, 16 or 24.
+/// Anything else falls back to 8.
+function panelRows(config: Record<string, JSONValue> | undefined): number {
+  const v = Number(config?.rowCount)
+  return v === 16 || v === 24 ? v : 8
+}
+
 /// The mult check as a scene holding one generated SVG layer, plus a
 /// transparent button over each multiplier tile: a static SVG cannot take
 /// taps, and the html kind failed to load on the operator's Android
@@ -308,18 +315,19 @@ function multSvg(
   colors = COLOR_DEFAULTS,
   fonts = FONT_DEFAULTS,
   filter = "",
+  rowCount = 8,
 ): PanelContent {
   const total = points * mults.size
   const displayRows = filter ? rows.filter((r) => r.section === filter) : rows
-  const recent = displayRows.slice(-8).reverse()
+  const recent = displayRows.slice(-rowCount).reverse()
   const gridTop = 122
   const gridRows = Math.ceil(SECTIONS.length / 6)
   const listTop = gridTop + gridRows * 48 + 26
   const rowPitch = fonts.log + 12
-  // Fixed height, always reserving the full 8 log rows: a tap that filters
-  // the list (or a log that is still short) must not resize the scene and
-  // shift everything on screen.
-  const height = listTop + fonts.base + 8 + 8 * rowPitch + 12
+  // Fixed height, always reserving the configured number of log rows: a
+  // tap that filters the list (or a log that is still short) must not
+  // resize the scene and shift everything on screen.
+  const height = listTop + fonts.base + 8 + rowCount * rowPitch + 12
   const statusColor = (status: string) => (status === "新マルチ" ? "#2E7D32" : status === "マルチ済" ? "#5F7263" : status === "重複" ? "#8A8A8A" : "#C62828")
 
   // Compact drawing: shared presentation attributes live on <g> wrappers
@@ -402,7 +410,17 @@ function multSvg(
   }
   return {
     kind: "scene",
-    scene: { version: 1, width: 640, height, values: {}, layers: [{ id: "main", x: 0, y: 0, width: 640, height, svg: content }], controls },
+    scene: {
+      version: 1,
+      width: 640,
+      height,
+      values: { scroll: 0 },
+      // Taller than the pane at 16/24 rows: the app scrolls the scene
+      // itself, so the rows stay full-size instead of being scaled down.
+      scroll: { axis: "y", value: "scroll" },
+      layers: [{ id: "main", x: 0, y: 0, width: 640, height, svg: content }],
+      controls,
+    },
   }
 }
 
@@ -457,6 +475,18 @@ const MultPanel: PanelHook = {
               { value: "#FFFFFF", label: "白" },
               { value: "#F4F4F4", label: "薄グレー" },
               { value: "#EDF4FA", label: "薄青" },
+            ],
+          },
+          {
+            type: "field",
+            fieldType: "select",
+            key: "rowCount",
+            label: "交信行の表示行数",
+            value: 8,
+            options: [
+              { value: 8, label: "8 行" },
+              { value: 16, label: "16 行" },
+              { value: 24, label: "24 行" },
             ],
           },
           {
@@ -565,7 +595,7 @@ const MultPanel: PanelHook = {
     }
     const rawFilter = args.config?.filterSection
     const filter = typeof rawFilter === "string" && (SECTIONS as string[]).includes(rawFilter) ? rawFilter : ""
-    return multSvg(count, points, mults, rows, colors, fonts, filter)
+    return multSvg(count, points, mults, rows, colors, fonts, filter, panelRows(args.config))
   },
 
   /// A tile tap: answer with the placement's filterSection config and the
