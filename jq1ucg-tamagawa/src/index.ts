@@ -316,7 +316,10 @@ function multSvg(
   const gridRows = Math.ceil(SECTIONS.length / 6)
   const listTop = gridTop + gridRows * 48 + 26
   const rowPitch = fonts.log + 12
-  const height = listTop + fonts.base + 8 + Math.max(recent.length, 1) * rowPitch + 12
+  // Fixed height, always reserving the full 8 log rows: a tap that filters
+  // the list (or a log that is still short) must not resize the scene and
+  // shift everything on screen.
+  const height = listTop + fonts.base + 8 + 8 * rowPitch + 12
   const statusColor = (status: string) => (status === "新マルチ" ? "#2E7D32" : status === "マルチ済" ? "#5F7263" : status === "重複" ? "#8A8A8A" : "#C62828")
 
   // Compact drawing: shared presentation attributes live on <g> wrappers
