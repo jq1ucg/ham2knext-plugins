@@ -251,6 +251,21 @@ function foldLog(qsos: Record<string, JSONValue>[]): { rows: FoldRow[]; count: n
   return { rows, count: rows.filter((r) => r.points > 0).length, points, mults }
 }
 
+/// The operation's log, read through the host when it can be: a host read
+/// that fails (a restart mid-render, say) falls back to whatever the
+/// operation itself carries rather than taking the panel down.
+async function readQsos(operation: Record<string, JSONValue>, ctx: HookContext): Promise<Record<string, JSONValue>[]> {
+  if (operation.uuid && ctx.getQsos) {
+    try {
+      const qsos = await ctx.getQsos(String(operation.uuid))
+      if (qsos) return qsos as Record<string, JSONValue>[]
+    } catch {
+      // Fall through to the operation's own copy.
+    }
+  }
+  return (operation.qsos ?? []) as Record<string, JSONValue>[]
+}
+
 const MultPanel: PanelHook = {
   async getPanels(_args: Record<string, never>, _ctx: HookContext): Promise<PanelDescriptor[]> {
     return [
@@ -278,7 +293,7 @@ const MultPanel: PanelHook = {
           "## TAMAGAWA マルチチェック\n\nこの運用には Tamagawa Contest が追加されていません。運用の編集でコンテストを追加すると、ここにスコアとマルチ取得状況が出ます。",
       }
     }
-    const qsos = ((operation.uuid ? await ctx.getQsos?.(String(operation.uuid)) : null) ?? operation.qsos ?? []) as Record<string, JSONValue>[]
+    const qsos = await readQsos(operation, ctx)
     const { rows, count, points, mults } = foldLog(qsos)
     const got = SECTIONS.filter((s) => mults.has(s))
     const left = SECTIONS.filter((s) => !mults.has(s))

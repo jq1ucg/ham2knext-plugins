@@ -220,6 +220,21 @@ const PotaUploadExport: ExportHook = {
   },
 }
 
+/// The operation's log, read through the host when it can be: a host read
+/// that fails falls back to whatever the operation itself carries rather
+/// than taking the panel down.
+async function readQsos(operation: Operation, ctx: HookContext): Promise<Qso[]> {
+  if (operation.uuid && ctx.getQsos) {
+    try {
+      const qsos = await ctx.getQsos(String(operation.uuid))
+      if (qsos) return qsos as Qso[]
+    } catch {
+      // Fall through to the operation's own copy.
+    }
+  }
+  return (operation.qsos ?? []) as Qso[]
+}
+
 const PotaUploadPanel: PanelHook = {
   async getPanels(_args: Record<string, never>, _ctx: HookContext): Promise<PanelDescriptor[]> {
     return [
@@ -239,7 +254,7 @@ const PotaUploadPanel: PanelHook = {
     if (refs.length === 0) {
       return { kind: "markdown", content: "## POTA Upload\n\nThis operation has no POTA park reference, so there is nothing to upload." }
     }
-    const qsos = ((operation.uuid ? await ctx.getQsos?.(String(operation.uuid)) : null) ?? operation.qsos ?? []) as Qso[]
+    const qsos = await readQsos(operation, ctx)
     const lines: string[] = ["## POTA Upload"]
     for (const { ref, name } of refs) {
       const days = qsosByUtcDay(qsosForRef(operation, qsos, undefined, ref))

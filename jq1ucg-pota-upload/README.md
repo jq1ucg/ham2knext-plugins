@@ -1,4 +1,4 @@
-# POTA Upload（jq1ucg-pota-upload）v0.2.1
+# POTA Upload（jq1ucg-pota-upload）v0.2.2
 
 Ham2K Logger Next（ham2k/halo）用拡張。pota.appへのアクティベーションログ提出を「ほぼワンタッチ」にする。
 
@@ -13,7 +13,7 @@ Ham2K Logger Next（ham2k/halo）用拡張。pota.appへのアクティベーシ
 - pota.appの最終Submitボタンは押せない。POTAにはログ提出APIが無く、アップロード画面は本人のログインセッションで動くため。提出の代替路はWebアップロードかヘルプデスクへのメール添付のみで、本拡張は前者の直前までを自動化する。
 
 ## インストール
-Ham2K Logger で Settings → Extensions & Features → Install from file… から `jq1ucg-pota-upload-0.2.1.h2kext` を選ぶ。要API 31。公式POTA拡張が有効で、運用に `potaActivation` リファレンス（公園）が付いていることが前提。
+Ham2K Logger で Settings → Extensions & Features → Install from file… から `jq1ucg-pota-upload-0.2.2.h2kext` を選ぶ。要API 31。公式POTA拡張が有効で、運用に `potaActivation` リファレンス（公園）が付いていることが前提。
 
 ## 注意
 - 実機（実アプリ）での動作確認は未実施。typecheck / build / pack は通過（pack時のactivation-checkはツール側の既知の問題でスキップされたため、初回は Developer Mode で読み込み確認推奨）
