@@ -22,7 +22,17 @@
 // shown as exchanged.
 
 import { contestArithmetic, contestScorer, contestSummary, defineExtension } from "@ham2k/extension-sdk"
-import type { ContestScorer, HookContext, JSONValue, LoggingControlDescriptor, Ref } from "@ham2k/extension-sdk"
+import type {
+  ContestScorer,
+  HookContext,
+  JSONValue,
+  LoggingControlDescriptor,
+  PanelContent,
+  PanelDescriptor,
+  PanelHook,
+  PanelRenderArgs,
+  Ref,
+} from "@ham2k/extension-sdk"
 
 import manifest from "../manifest.json" with { type: "json" }
 
@@ -187,6 +197,106 @@ const RefHandler = {
   },
 }
 
+/// JST (UTC+9) wall time as HH:MM, computed without Intl, which the
+/// sandbox does not have on native builds.
+function jstTime(millis: number): string {
+  const d = new Date(millis + 9 * 60 * 60 * 1000)
+  const hh = String(d.getUTCHours()).padStart(2, "0")
+  const mm = String(d.getUTCMinutes()).padStart(2, "0")
+  return `${hh}:${mm}`
+}
+
+type FoldRow = { at: number; call: string; mode: string; section: string; points: number; status: string }
+
+/// The scorer's rules, folded over a whole log for the panel: the same
+/// order (earliest first) and the same verdicts, so what the panel says
+/// and what the score says cannot drift apart.
+function foldLog(qsos: Record<string, JSONValue>[]): { rows: FoldRow[]; count: number; points: number; mults: Set<string> } {
+  const worked = new Set<string>()
+  const mults = new Set<string>()
+  const rows: FoldRow[] = []
+  let points = 0
+  const sorted = [...qsos].sort((a, b) => Number(a.startAtMillis ?? 0) - Number(b.startAtMillis ?? 0))
+  for (const qso of sorted) {
+    if (qso.deleted || qso.event) continue
+    const their = (qso.their as Record<string, JSONValue>) ?? {}
+    const call = str(their.call).toUpperCase()
+    if (!call) continue
+    const mode = str(qso.mode).toUpperCase()
+    const section = normalizeSection(refOfType(qso, TYPE)?.theirSection)
+    const at = Number(qso.startAtMillis ?? 0)
+    if (str(qso.band) !== "6m") {
+      rows.push({ at, call, mode, section, points: 0, status: "対象外バンド" })
+      continue
+    }
+    const value = POINTS_BY_MODE[mode]
+    if (value === undefined) {
+      rows.push({ at, call, mode, section, points: 0, status: "対象外モード" })
+      continue
+    }
+    if (worked.has(call)) {
+      rows.push({ at, call, mode, section, points: 0, status: "重複" })
+      continue
+    }
+    if (!section) {
+      rows.push({ at, call, mode, section: "", points: 0, status: "セクション不足" })
+      continue
+    }
+    worked.add(call)
+    points += value
+    const isNewMult = !mults.has(section)
+    mults.add(section)
+    rows.push({ at, call, mode, section, points: value, status: isNewMult ? "新マルチ" : "マルチ済" })
+  }
+  return { rows, count: rows.filter((r) => r.points > 0).length, points, mults }
+}
+
+const MultPanel: PanelHook = {
+  async getPanels(_args: Record<string, never>, _ctx: HookContext): Promise<PanelDescriptor[]> {
+    return [
+      {
+        key: "mults",
+        title: "TAMAGAWA Mult Check",
+        description: "Score, multiplier checklist and recent contacts for the Tamagawa Contest",
+        icon: manifest.icon,
+        on: ["operation", "qsoLogged"],
+      },
+    ]
+  },
+
+  async render(args: PanelRenderArgs, ctx: HookContext): Promise<PanelContent> {
+    const operation = args.operation
+    if (!refOfType(operation, TYPE)) {
+      return {
+        kind: "markdown",
+        content:
+          "## TAMAGAWA マルチチェック\n\nこの運用には Tamagawa Contest が追加されていません。運用の編集でコンテストを追加すると、ここにスコアとマルチ取得状況が出ます。",
+      }
+    }
+    const qsos = ((operation.uuid ? await ctx.getQsos?.(String(operation.uuid)) : null) ?? operation.qsos ?? []) as Record<string, JSONValue>[]
+    const { rows, count, points, mults } = foldLog(qsos)
+    const got = SECTIONS.filter((s) => mults.has(s))
+    const left = SECTIONS.filter((s) => !mults.has(s))
+    const lines: string[] = [
+      "## TAMAGAWA マルチチェック",
+      "",
+      `**QSO ${count} · 得点 ${points} · マルチ ${mults.size}/23 · 総得点 ${points * mults.size}**`,
+      "",
+      `取得済（${got.length}）：${got.length ? got.map((s) => `**${s}**`).join(" ") : "—"}`,
+      "",
+      `未取得（${left.length}）：${left.length ? left.join(" ") : "なし。全セクション制覇！"}`,
+    ]
+    const recent = rows.slice(-5).reverse()
+    if (recent.length) {
+      lines.push("", "### 直近の交信")
+      for (const r of recent) {
+        lines.push(`- ${r.at > 0 ? jstTime(r.at) : "--:--"} ${r.call} ${r.mode} ${r.section || "—"} — ${r.points}点・${r.status}`)
+      }
+    }
+    return { kind: "markdown", content: lines.join("\n") }
+  },
+}
+
 defineExtension({
   ...manifest,
   onActivation({ registerHook }) {
@@ -196,5 +306,6 @@ defineExtension({
       hook: contestScorer(TamagawaScorer, { scope: { refTypes: [TYPE] } }),
       key: manifest.key,
     })
+    registerHook("panel", { hook: MultPanel, key: manifest.key })
   },
 })

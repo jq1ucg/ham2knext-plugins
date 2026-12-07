@@ -3,7 +3,7 @@
   "api": 31,
   "category": "contest",
   "description": "Tamagawa Contest (50 MHz only): section exchange, multiplier check, CW 3 pts / SSB-AM-FM 1 pt, total = points x sections",
-  "hooks": ["activity", "ref:jq1ucgTamagawa", "scoring"],
+  "hooks": ["activity", "panel", "ref:jq1ucgTamagawa", "scoring"],
   "icon": "waves",
   "key": "jq1ucg-tamagawa",
   "keywords": ["contest", "tamagawa", "50mhz", "6m"],
@@ -19,5 +19,5 @@
     "liquidjs": "^10.0.0"
   },
   "shortName": "TAMAGAWA",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
