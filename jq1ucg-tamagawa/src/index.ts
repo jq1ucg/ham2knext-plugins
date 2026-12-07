@@ -273,57 +273,55 @@ function esc(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
 
-/// The mult check as a static HTML document: no scene, no bindings — one
-/// render, one page, which is what makes it fast. The page background is a
-/// paler orange than the unworked cells, per the operator's mock sign-off:
-/// worked sections light green, unworked light orange, page palest orange.
-function multHtml(qsosCount: number, points: number, mults: Set<string>, rows: FoldRow[]): PanelContent {
+/// The mult check as one SVG document, drawn by the app as a vector image:
+/// no web view (the html kind failed to load on the operator's Android
+/// WebView) and no scene machinery (slower than a static page). The layout
+/// is the approved mock: worked sections light green, unworked light
+/// orange, page background an even paler orange.
+function multSvg(qsosCount: number, points: number, mults: Set<string>, rows: FoldRow[]): PanelContent {
   const total = points * mults.size
   const recent = rows.slice(-8).reverse()
+  const gridTop = 118
+  const gridRows = Math.ceil(SECTIONS.length / 8)
+  const listTop = gridTop + gridRows * 35 + 26
+  const height = listTop + 24 + Math.max(recent.length, 1) * 26 + 12
   const statusColor = (status: string) => (status === "新マルチ" ? "#2E7D32" : status === "マルチ済" ? "#5F7263" : status === "重複" ? "#8A8A8A" : "#C62828")
 
-  const cells = SECTIONS.map((s) => {
-    const bg = mults.has(s) ? "#D7F0D7" : "#FFE0B8"
-    return `<td style="background:${bg}">${s}</td>`
-  })
-  while (cells.length % 8 !== 0) cells.push(`<td style="background:transparent"></td>`)
-  const gridRows: string[] = []
-  for (let i = 0; i < cells.length; i += 8) gridRows.push(`<tr>${cells.slice(i, i + 8).join("")}</tr>`)
+  const cells = SECTIONS.map((s, i) => {
+    const x = 12 + (i % 8) * 77
+    const y = gridTop + Math.floor(i / 8) * 35
+    const fill = mults.has(s) ? "#D7F0D7" : "#FFE0B8"
+    return `<rect x="${x}" y="${y}" width="71" height="29" rx="6" fill="${fill}"/><text x="${x + 35.5}" y="${y + 20}" text-anchor="middle" font-size="14" font-weight="700" fill="#263238">${s}</text>`
+  }).join("")
 
   const listRows = recent
-    .map(
-      (r) =>
-        `<tr><td class="time">${r.at > 0 ? jstTime(r.at) : "--:--"}</td><td class="call">${esc(r.call)}</td><td>${esc(r.mode)}</td><td class="sec">${esc(r.section || "—")}</td><td>${r.points}点</td><td class="status" style="color:${statusColor(r.status)}">${esc(r.status)}</td></tr>`,
-    )
+    .map((r, i) => {
+      const y = listTop + 24 + i * 26
+      return (
+        `<text x="12" y="${y}" font-size="13" fill="#8D6E63">${r.at > 0 ? jstTime(r.at) : "--:--"}</text>` +
+        `<text x="66" y="${y}" font-size="14" font-weight="700" fill="#263238">${esc(r.call)}</text>` +
+        `<text x="196" y="${y}" font-size="13" fill="#263238">${esc(r.mode)}</text>` +
+        `<text x="262" y="${y}" font-size="14" font-weight="700" fill="#263238">${esc(r.section || "—")}</text>` +
+        `<text x="330" y="${y}" font-size="13" fill="#263238">${r.points}点</text>` +
+        `<text x="396" y="${y}" font-size="13" font-weight="700" fill="${statusColor(r.status)}">${esc(r.status)}</text>`
+      )
+    })
     .join("")
 
-  const content = `<style>
-  :root { color-scheme: light; }
-  body { margin: 0; background: #FFF4E3; color: #263238; font-family: sans-serif; }
-  .wrap { padding: 10px 12px 12px; }
-  .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #F0D9B5; padding-bottom: 6px; }
-  .title { font-size: 17px; font-weight: 800; }
-  .total-label { font-size: 10px; color: #8D6E63; text-align: right; }
-  .total { font-size: 24px; font-weight: 800; text-align: right; line-height: 1; }
-  .score { font-size: 13px; margin: 6px 0 10px; }
-  .cap { font-size: 11px; color: #8D6E63; margin: 10px 0 4px; }
-  table.grid { border-collapse: separate; border-spacing: 3px; width: 100%; table-layout: fixed; text-align: center; font-weight: 700; font-size: 13px; }
-  table.grid td { border-radius: 6px; padding: 6px 0; }
-  table.log { border-collapse: collapse; width: 100%; font-size: 13px; }
-  table.log td { padding: 4px 2px; border-bottom: 1px solid #F0D9B5; }
-  table.log td.time { color: #8D6E63; }
-  table.log td.call, table.log td.sec { font-weight: 700; }
-  table.log td.status { font-weight: 700; }
-</style>
-<div class="wrap">
-  <div class="head"><div class="title">TAMAGAWA Mult Check</div><div><div class="total-label">TOTAL</div><div class="total">${total}</div></div></div>
-  <div class="score">QSO ${qsosCount} ・ 得点 ${points} ・ マルチ ${mults.size}/23 ・ ${points} × ${mults.size}</div>
-  <div class="cap">MULTIPLIER — セクション取得状況</div>
-  <table class="grid">${gridRows.join("")}</table>
-  <div class="cap">LOG — 直近の交信</div>
-  ${recent.length ? `<table class="log">${listRows}</table>` : `<div style="font-size:13px;color:#8D6E63">まだ交信がありません</div>`}
-</div>`
-  return { kind: "html", content }
+  const content =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 ${height}">` +
+    `<rect width="640" height="${height}" fill="#FFF4E3"/>` +
+    `<text x="12" y="34" font-size="20" font-weight="800" fill="#263238">TAMAGAWA Mult Check</text>` +
+    `<text x="628" y="22" text-anchor="end" font-size="11" fill="#8D6E63">TOTAL</text>` +
+    `<text x="628" y="50" text-anchor="end" font-size="26" font-weight="800" fill="#263238">${total}</text>` +
+    `<text x="12" y="76" font-size="14" fill="#263238">QSO ${qsosCount} ・ 得点 ${points} ・ マルチ ${mults.size}/23 ・ ${points} × ${mults.size}</text>` +
+    `<line x1="12" y1="88" x2="628" y2="88" stroke="#F0D9B5" stroke-width="2"/>` +
+    `<text x="12" y="${gridTop - 10}" font-size="11" fill="#8D6E63">MULTIPLIER — セクション取得状況</text>` +
+    cells +
+    `<text x="12" y="${listTop}" font-size="11" fill="#8D6E63">LOG — 直近の交信</text>` +
+    (recent.length ? listRows : `<text x="12" y="${listTop + 24}" font-size="13" fill="#8D6E63">まだ交信がありません</text>`) +
+    `</svg>`
+  return { kind: "svg", content }
 }
 
 const MultPanel: PanelHook = {
@@ -355,7 +353,7 @@ const MultPanel: PanelHook = {
     }
     const qsos = await readQsos(operation, ctx)
     const { rows, count, points, mults } = foldLog(qsos)
-    return multHtml(count, points, mults, rows)
+    return multSvg(count, points, mults, rows)
   },
 }
 
